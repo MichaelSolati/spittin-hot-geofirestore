@@ -1,7 +1,10 @@
-import * as admin from 'firebase-admin';
+import { GeoPoint } from 'firebase-admin/firestore';
 import { hash } from 'geokit';
 
-export async function asyncForEach(array, callback) {
+export async function asyncForEach<T>(
+  array: T[],
+  callback: (item: T, index: number, array: T[]) => Promise<void>,
+): Promise<void> {
   for (let index = 0; index < array.length; index++) {
     await callback(array[index], index, array);
   }
@@ -18,9 +21,9 @@ export function filter(unprocessed: any[]): any[] {
 
 export function parse(unprocessed: any[]): any[] {
   return unprocessed.map((restaurant: any) => {
-    restaurant.coordinates = new admin.firestore.GeoPoint(
+    restaurant.coordinates = new GeoPoint(
       restaurant.coordinates[0],
-      restaurant.coordinates[1]
+      restaurant.coordinates[1],
     );
     return {
       g: {

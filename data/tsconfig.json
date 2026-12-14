@@ -1,19 +1,19 @@
 {
   "compilerOptions": {
     "outDir": "./dist",
-    "baseUrl": ".",
+    "rootDir": "./src",
     "inlineSourceMap": true,
     "declaration": false,
-    "moduleResolution": "node",
-    "emitDecoratorMetadata": true,
-    "experimentalDecorators": true,
-    "target": "es5",
-    "typeRoots": [
-      "node_modules/@types"
-    ],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "target": "ES2022",
     "lib": [
-      "es2016",
-      "dom"
+      "ES2022"
+    ],
+    "types": [
+      "node"
     ]
   },
   "files": [

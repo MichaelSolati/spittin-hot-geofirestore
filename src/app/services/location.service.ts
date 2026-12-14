@@ -1,81 +1,97 @@
-import { Injectable } from '@angular/core';
-import { BehaviorSubject, Observable } from 'rxjs';
-import * as firebase from 'firebase/app';
+import { Injectable, signal } from '@angular/core';
+import firebase from 'firebase/compat/app';
+import 'firebase/compat/firestore';
 
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
 export class LocationService {
-  private _coordinates: BehaviorSubject<firebase.firestore.GeoPoint> =
-    new BehaviorSubject<firebase.firestore.GeoPoint>(new firebase.firestore.GeoPoint(0, 0));
-  private _locationWatch: number;
-  private _mapCenter: BehaviorSubject<firebase.firestore.GeoPoint> =
-    new BehaviorSubject<firebase.firestore.GeoPoint>(new firebase.firestore.GeoPoint(0, 0));
-  private _watching: BehaviorSubject<boolean> = new BehaviorSubject<boolean>(false);
-  private _updating: BehaviorSubject<boolean> = new BehaviorSubject<boolean>(true);
+  private readonly _coordinates = signal(new firebase.firestore.GeoPoint(0, 0));
+  private _locationWatch: number | undefined;
+  private readonly _mapCenter = signal(new firebase.firestore.GeoPoint(0, 0));
+  private readonly _watching = signal(false);
+  private readonly _updating = signal(true);
+
+  readonly coordinates = this._coordinates.asReadonly();
+  readonly mapCenter = this._mapCenter.asReadonly();
+  readonly updating = this._updating.asReadonly();
+  readonly watching = this._watching.asReadonly();
 
   constructor() {
     this._getLocation();
   }
 
-  get coordinates(): Observable<firebase.firestore.GeoPoint> {
-    return this._coordinates.asObservable();
-  }
-
-  get mapCenter(): Observable<firebase.firestore.GeoPoint> {
-    return this._mapCenter.asObservable();
-  }
-
-  get updating(): Observable<any> {
-    return this._updating.asObservable();
-  }
-
-  get watching(): Observable<any> {
-    return this._watching.asObservable();
-  }
-
   private _getLocation(): void {
-    if ((typeof window !== 'undefined') && 'geolocation' in navigator) {
-      navigator.geolocation.getCurrentPosition((success: any) => {
-        this._coordinates.next(new firebase.firestore.GeoPoint(success.coords.latitude, success.coords.longitude));
-        this.watchStart();
-      }, (error: any) => {
-        console.log(error);
-      });
+    if (typeof window !== 'undefined' && 'geolocation' in navigator) {
+      navigator.geolocation.getCurrentPosition(
+        (position: GeolocationPosition) => {
+          const coords = new firebase.firestore.GeoPoint(
+            position.coords.latitude,
+            position.coords.longitude,
+          );
+          this._coordinates.set(coords);
+          if (this._updating()) {
+            this._mapCenter.set(coords);
+          }
+          this.watchStart();
+        },
+        (error: GeolocationPositionError) => {
+          console.log(error);
+        },
+      );
     }
   }
 
   public updateMapCenter(coordinates: firebase.firestore.GeoPoint): void {
-    this._mapCenter.next(coordinates);
+    this._mapCenter.set(coordinates);
   }
 
   public updatingStart(): void {
-    this._mapCenter.next(this._coordinates.value);
-    this._updating.next(true);
+    this._mapCenter.set(this._coordinates());
+    this._updating.set(true);
   }
 
   public updatingStop(): void {
-    this._updating.next(false);
+    this._updating.set(false);
   }
 
   public watchStart(): void {
-    if ((typeof window !== 'undefined') && ('geolocation' in navigator) && !this._locationWatch) {
-      this._locationWatch = navigator.geolocation.watchPosition((success: any) => {
-        this._coordinates.next(new firebase.firestore.GeoPoint(success.coords.latitude, success.coords.longitude));
-        if (this._updating.value) { this._mapCenter.next(this._coordinates.value); }
-      }, (error: any) => {
-        console.warn(error);
-      }, { enableHighAccuracy: true, timeout: 500000, maximumAge: 1 });
-      this._watching.next(true);
-      this._updating.next(true);
+    if (
+      typeof window !== 'undefined' &&
+      'geolocation' in navigator &&
+      this._locationWatch === undefined
+    ) {
+      this._locationWatch = navigator.geolocation.watchPosition(
+        (position: GeolocationPosition) => {
+          const coords = new firebase.firestore.GeoPoint(
+            position.coords.latitude,
+            position.coords.longitude,
+          );
+          this._coordinates.set(coords);
+          if (this._updating()) {
+            this._mapCenter.set(coords);
+          }
+        },
+        (error: GeolocationPositionError) => {
+          console.warn(error);
+        },
+        { enableHighAccuracy: true, timeout: 500000, maximumAge: 1 },
+      );
+      this._watching.set(true);
+      this._updating.set(true);
     }
   }
 
   public watchStop(): void {
-    if ((typeof window !== 'undefined') && ('geolocation' in navigator) && this._locationWatch) {
+    if (
+      typeof window !== 'undefined' &&
+      'geolocation' in navigator &&
+      this._locationWatch !== undefined
+    ) {
       navigator.geolocation.clearWatch(this._locationWatch);
-      this._watching.next(false);
-      this._updating.next(false);
+      this._locationWatch = undefined;
+      this._watching.set(false);
+      this._updating.set(false);
     }
   }
 }

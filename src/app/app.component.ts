@@ -1,103 +1,130 @@
-import { Component, OnInit, OnDestroy } from '@angular/core';
-import * as firebase from 'firebase/app';
+import {
+  Component,
+  computed,
+  inject,
+  OnDestroy,
+  OnInit,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { GoogleMap, MapInfoWindow, MapMarker } from '@angular/google-maps';
+import firebase from 'firebase/compat/app';
+import 'firebase/compat/firestore';
 import { distance as calculateDistance, LatLngLiteral } from 'geokit';
-import { Observable } from 'rxjs';
-import { first } from 'rxjs/operators';
 
+import { Restaurant } from './models/restaurant.model';
+import { GoogleMapsLoaderService } from './services/google-maps-loader.service';
 import { LocationService } from './services/location.service';
 import { RestaurantsService } from './services/restaurants.service';
 
 @Component({
   selector: 'app-root',
+  imports: [GoogleMap, MapMarker, MapInfoWindow],
   templateUrl: './app.component.html',
-  styleUrls: ['./app.component.css'],
+  styleUrl: './app.component.css',
 })
 export class AppComponent implements OnInit, OnDestroy {
-  private _lastLocation: firebase.firestore.GeoPoint = new firebase.firestore.GeoPoint(
-    0,
-    0
+  private readonly _ls = inject(LocationService);
+  private readonly _rs = inject(RestaurantsService);
+  private readonly _mapsLoader = inject(GoogleMapsLoaderService);
+
+  private readonly _map = viewChild(GoogleMap);
+  private readonly _infoWindow = viewChild(MapInfoWindow);
+
+  private _lastLocation = new firebase.firestore.GeoPoint(0, 0);
+
+  readonly coordsMap = this._ls.mapCenter;
+  readonly coordsUser = this._ls.coordinates;
+  readonly restaurants = this._rs.restaurants;
+  readonly updating = this._ls.updating;
+  readonly mapsLoaded = this._mapsLoader.isLoaded;
+  readonly selectedPlace = signal<Restaurant | null>(null);
+
+  readonly coordsMapLiteral = computed(() =>
+    this.toLatLngLiteral(this.coordsMap()),
   );
-  private _lastOpen: string;
+  readonly coordsUserLiteral = computed(() =>
+    this.toLatLngLiteral(this.coordsUser()),
+  );
 
-  constructor(private _ls: LocationService, private _rs: RestaurantsService) {}
+  readonly mapOptions: google.maps.MapOptions = {
+    zoomControl: false,
+    streetViewControl: false,
+    fullscreenControl: false,
+    gestureHandling: 'greedy',
+  };
 
-  ngOnInit() {}
+  readonly userMarkerOptions: google.maps.MarkerOptions = {
+    icon: './assets/bluedot.png',
+  };
 
-  ngOnDestroy() {
-    this._ls.updatingStart();
+  ngOnInit(): void {
+    this._mapsLoader.load();
   }
 
-  get coordsMap(): Observable<firebase.firestore.GeoPoint> {
-    return this._ls.mapCenter;
+  ngOnDestroy(): void {
+    this._ls.watchStop();
   }
 
-  get coordsUser(): Observable<firebase.firestore.GeoPoint> {
-    return this._ls.coordinates;
-  }
+  public centerChange(): void {
+    const center = this._map()?.getCenter();
+    if (!center) {
+      return;
+    }
 
-  get restaurants(): Observable<any[]> {
-    return this._rs.restaurants;
-  }
-
-  get updating(): Observable<boolean> {
-    return this._ls.updating;
-  }
-
-  public centerChange(coordinates: LatLngLiteral): void {
     this._lastLocation = new firebase.firestore.GeoPoint(
-      coordinates.lat,
-      coordinates.lng
+      center.lat(),
+      center.lng(),
     );
 
-    this.coordsUser
-      .pipe(first())
-      .subscribe((coords: firebase.firestore.GeoPoint) => {
-        if (
-          calculateDistance(
-            this._geopoint2Literal(this._lastLocation),
-            this._geopoint2Literal(coords)
-          ) > 0.005
-        ) {
-          this._ls.updatingStop();
-        }
-      });
+    const userCoords = this.coordsUser();
+    if (
+      calculateDistance(
+        this.toLatLngLiteral(this._lastLocation),
+        this.toLatLngLiteral(userCoords),
+      ) > 0.005
+    ) {
+      this._ls.updatingStop();
+    }
   }
 
-  public clickedMarker(id: string): void {
-    this._lastOpen = id;
+  public clickedMarker(marker: MapMarker, place: Restaurant): void {
+    this.selectedPlace.set(place);
+    this._infoWindow()?.open(marker);
   }
 
   public distance(
     start: firebase.firestore.GeoPoint,
-    destination: firebase.firestore.GeoPoint
+    destination: firebase.firestore.GeoPoint,
   ): string {
     return calculateDistance(
-      this._geopoint2Literal(start),
-      this._geopoint2Literal(destination),
-      'miles'
+      this.toLatLngLiteral(start),
+      this.toLatLngLiteral(destination),
+      'miles',
     ).toFixed(1);
   }
 
   public idle(): void {
+    const center = this._map()?.getCenter();
+    if (center) {
+      this._lastLocation = new firebase.firestore.GeoPoint(
+        center.lat(),
+        center.lng(),
+      );
+    }
     this._ls.updateMapCenter(this._lastLocation);
   }
 
-  public isOpen(id: string): boolean {
-    return this._lastOpen === id;
-  }
-
   public toggleWatch(): void {
-    this._ls.updating.pipe(first()).subscribe((state: boolean) => {
-      state ? this._ls.updatingStop() : this._ls.updatingStart();
-    });
+    if (this.updating()) {
+      this._ls.updatingStop();
+    } else {
+      this._ls.updatingStart();
+    }
   }
 
-  public trackByFn(index: number, item: any): string {
-    return item.$key;
-  }
-
-  private _geopoint2Literal(
-    coordinates: firebase.firestore.GeoPoint
+  public toLatLngLiteral(
+    coordinates: firebase.firestore.GeoPoint,
   ): LatLngLiteral {
     return {
       lat: coordinates.latitude,

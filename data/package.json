@@ -3,18 +3,20 @@
   "description": "Data loader into firebase",
   "scripts": {
     "build": "rm -rf dist && tsc",
-    "start": "ts-node src/index.ts",
+    "start": "tsx src/index.ts",
     "start:js": "node dist/index.js",
     "prepare": "npm run build"
   },
   "private": true,
   "dependencies": {
-    "firebase-admin": "^8.13.0",
-    "fs-extra": "^9.0.1",
+    "firebase-admin": "^14.6.0",
+    "fs-extra": "^11.4.1",
     "geokit": "^1.1.0"
   },
   "devDependencies": {
-    "ts-node": "^8.10.2",
-    "typescript": "^3.9.6"
+    "@types/fs-extra": "^11.0.4",
+    "@types/node": "^22.12.0",
+    "tsx": "^4.23.16",
+    "typescript": "~6.0.2"
   }
 }
