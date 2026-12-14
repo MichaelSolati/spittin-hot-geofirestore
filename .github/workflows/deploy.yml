@@ -1,8 +1,6 @@
 name: Deploy
 on:
   push
-env:
-  FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
 jobs:
   deploy_to_firebase:
     name: Deploy to Firebase
@@ -17,7 +15,15 @@ jobs:
           cache: npm
       - name: Install
         run: npm ci --ignore-scripts
-      - name: Install Firebase Tools
-        run: npm i -g firebase-tools
+      - name: Test
+        run: npm test -- --watch=false
+      - name: Build
+        run: npm run build
       - name: Deploy
-        run: firebase deploy --non-interactive --token $FIREBASE_TOKEN
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_GEOFIRESTORE }}
+          channelId: live
+          projectId: geofirestore
+          target: spittinhotgeofirestore
